@@ -16,6 +16,8 @@ __pycache__/
 
 # Данные и результаты расчётов (большие файлы, воспроизводятся скриптами)
 data/raw/
+cache/
+data/reports/
 data/processed/
 data/charts/
 data/cache/
