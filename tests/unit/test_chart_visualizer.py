@@ -3,7 +3,7 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 from unittest.mock import patch
-from visualizers.chart_visualizer import ChartVisualizer
+from visualizers.chart_visualizer_old import ChartVisualizer
 
 
 class TestChartVisualizer:

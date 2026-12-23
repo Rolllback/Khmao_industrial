@@ -3,9 +3,10 @@
 
 import sys
 import argparse
+from pathlib import Path
 from typing import Dict, Optional
 import pandas as pd
-from config import LOG_LEVEL, set_region, get_region_config
+from config import LOG_LEVEL, REGIONS, set_region, get_region_config
 from utils.logger import setup_logger
 from parsers.cbr_parser import CBRParser
 from parsers.osm_parser import OSMParser
@@ -15,6 +16,8 @@ from analyzers.matching_analyzer import MatchingAnalyzer
 from analyzers.statistics_analyzer import StatisticsAnalyzer
 from visualizers.chart_visualizer import ChartVisualizer
 from visualizers.map_visualizer import MapVisualizer
+
+PROCESSED_DIR = Path("data/processed")
 
 
 class Pipeline:
@@ -32,6 +35,15 @@ class Pipeline:
         self.vacancy_parser_class = vacancy_parser_class or TrudvsemParser
         self.logger = setup_logger("pipeline", LOG_LEVEL)
         self.data: Dict[str, Optional[pd.DataFrame]] = {}
+
+    def _save_csv(self, df: pd.DataFrame, suffix: str) -> None:
+        """Save a DataFrame to data/processed/{region}_{suffix}.csv."""
+        if df is None or df.empty:
+            return
+        PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+        path = PROCESSED_DIR / f"{self.region}_{suffix}.csv"
+        df.to_csv(path, index=False, encoding="utf-8-sig")
+        self.logger.info(f"Saved {len(df)} rows to {path}")
 
     def run(self) -> bool:
         """Execute full analysis pipeline."""
@@ -58,12 +70,28 @@ class Pipeline:
             )
             vacancies_parser = self.vacancy_parser_class(region=self.region)
             vacancies_df = vacancies_parser.parse()
-            self.data["vacancies"] = vacancies_df
 
             if vacancies_df.empty:
+                self.data["vacancies"] = vacancies_df
                 self.logger.error("No vacancies data - stopping pipeline")
                 return False
 
+            if "id" in vacancies_df.columns:
+                before = len(vacancies_df)
+                vacancies_df = vacancies_df.drop_duplicates(subset="id").reset_index(
+                    drop=True
+                )
+                self.logger.info(
+                    f"Removed {before - len(vacancies_df)} duplicate vacancies"
+                )
+
+            for col in ("salary_min", "salary_max"):
+                if col in vacancies_df.columns:
+                    vacancies_df[col] = pd.to_numeric(vacancies_df[col], errors="coerce")
+                    vacancies_df.loc[vacancies_df[col] <= 0, col] = float("nan")
+
+            self.data["vacancies"] = vacancies_df
+            self._save_csv(vacancies_df, "vacancies")
             # Step 4: Analyze banking sector
             self.logger.info("\n[4/6] Analyzing banking sector...")
             bank_analyzer = BankAnalyzer(region=self.region)
@@ -79,6 +107,7 @@ class Pipeline:
             )
             matched_df = matching_analyzer.analyze(self.data)
             self.data["matched"] = matched_df
+            self._save_csv(matched_df, "matched")
 
             # Step 6: Generate statistics and visualizations
             self.logger.info("\n[6/6] Generating statistics and visualizations...")
@@ -158,7 +187,7 @@ def main():
         "-r",
         type=str,
         default="belgorod",
-        choices=["belgorod"],
+        choices=list(REGIONS.keys()),
         help="Region to analyze",
     )
     parser.add_argument(
@@ -181,8 +210,6 @@ def main():
 
         parser_class = HhParser
     else:
-        from parsers.trudvsem_parser import TrudvsemParser
-
         parser_class = TrudvsemParser
 
     pipeline = Pipeline(region=args.region, vacancy_parser_class=parser_class)

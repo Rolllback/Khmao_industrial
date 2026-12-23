@@ -33,9 +33,16 @@ class StatisticsAnalyzer(BaseAnalyzer):
 
         vacancies = data.copy()
         matched_df = kwargs.get("matched_df", pd.DataFrame())
+        region_prefix = self.region or "unknown"
 
         if "city" not in vacancies.columns and "address" in vacancies.columns:
             vacancies["city"] = vacancies["address"].apply(extract_city_from_address)
+
+        if "salary_min" in vacancies.columns:
+            vacancies["salary_min"] = pd.to_numeric(
+                vacancies["salary_min"], errors="coerce"
+            )
+            vacancies.loc[vacancies["salary_min"] <= 0, "salary_min"] = float("nan")
 
         summary = {}
 
@@ -78,9 +85,14 @@ class StatisticsAnalyzer(BaseAnalyzer):
             if "employer_name" in vacancies.columns
             else 0
         )
-        summary["avg_salary_total"] = (
-            vacancies["salary_min"].mean() if "salary_min" in vacancies.columns else 0
-        )
+        if "salary_min" in vacancies.columns:
+            summary["avg_salary_total"] = vacancies["salary_min"].mean()
+            summary["median_salary_total"] = vacancies["salary_min"].median()
+            summary["vacancies_with_salary"] = int(vacancies["salary_min"].notna().sum())
+        else:
+            summary["avg_salary_total"] = 0
+            summary["median_salary_total"] = 0
+            summary["vacancies_with_salary"] = 0
 
         # Experience distribution
         if "experience" in vacancies.columns:
@@ -118,7 +130,6 @@ class StatisticsAnalyzer(BaseAnalyzer):
             objects_agg_df, prof_composition_df = self._aggregate_by_objects(matched_df)
 
             if not objects_agg_df.empty:
-                region_prefix = self.region or "unknown"
                 objects_agg_df.to_csv(
                     PROCESSED_DATA_DIR / f"{region_prefix}_objects_aggregated.csv",
                     index=False,
@@ -141,7 +152,6 @@ class StatisticsAnalyzer(BaseAnalyzer):
         summary_df = pd.DataFrame([summary])
 
         # Save to CSV
-        region_prefix = self.region or "unknown"
         summary_df.to_csv(
             PROCESSED_DATA_DIR / f"{region_prefix}_statistics_summary.csv", index=False
         )
@@ -164,6 +174,15 @@ class StatisticsAnalyzer(BaseAnalyzer):
         if matched_df.empty:
             return pd.DataFrame(), pd.DataFrame()
 
+        matched_df = matched_df.copy()
+
+        matched_df["vacancy_salary"] = pd.to_numeric(
+            matched_df["vacancy_salary"], errors="coerce"
+        )
+        matched_df.loc[matched_df["vacancy_salary"] <= 0, "vacancy_salary"] = float(
+            "nan"
+        )
+
         # Create unique object key
         matched_df["object_key"] = (
             matched_df["object_name"].astype(str)
@@ -173,15 +192,17 @@ class StatisticsAnalyzer(BaseAnalyzer):
             + matched_df["object_lon"].astype(str)
         )
 
-        # Average salary by object
-        avg_salary = matched_df.groupby(
-            ["object_name", "object_type", "object_key", "object_lat", "object_lon"]
-        )["vacancy_salary"].mean()
+        group_keys = [
+            "object_name",
+            "object_type",
+            "object_key",
+            "object_lat",
+            "object_lon",
+        ]
 
-        # Vacancy count by object
-        vacancies_count = matched_df.groupby(
-            ["object_name", "object_type", "object_key", "object_lat", "object_lon"]
-        ).size()
+        avg_salary = matched_df.groupby(group_keys)["vacancy_salary"].mean()
+        salary_n = matched_df.groupby(group_keys)["vacancy_salary"].count()
+        vacancies_count = matched_df.groupby(group_keys).size()
 
         # Professional composition by object
         prof_composition = (
@@ -215,7 +236,8 @@ class StatisticsAnalyzer(BaseAnalyzer):
         # Prepare objects aggregated DataFrame
         objects_agg = pd.DataFrame(
             {
-                "avg_salary": avg_salary.round(0).astype(int),
+                "avg_salary": avg_salary.round(0),
+                "salary_n": salary_n,
                 "vacancies_count": vacancies_count,
             }
         ).reset_index()
@@ -223,5 +245,4 @@ class StatisticsAnalyzer(BaseAnalyzer):
         # Remove temporary key column
         objects_agg = objects_agg.drop(columns=["object_key"])
 
-        # Return both DataFrames
         return objects_agg, prof_composition

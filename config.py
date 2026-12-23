@@ -48,6 +48,32 @@ REGIONS: Dict[str, Dict[str, Any]] = {
         ],
         "osm_place": "Белгородская область, Россия",
     },
+    "khmao": {
+        "name": "Ханты-Мансийский автономный округ — Югра",
+        "name_ru": "Ханты-Мансийский автономный округ — Югра",
+        "code_trudvsem": "8600000000000",
+        "code_hh": 0,  # заменить, см. ниже
+        "center_lat": 61.003,
+        "center_lon": 69.019,
+        "zoom_start": 6,
+        "cities": [
+            "Ханты-Мансийск", "Сургут", "Нижневартовск", "Нефтеюганск",
+            "Нягань", "Мегион", "Когалым", "Урай", "Югорск",
+            "Радужный", "Лангепас", "Пыть-Ях", "Покачи",
+        ],
+        "osm_place": "Ханты-Мансийский автономный округ — Югра, Россия",
+    },
+"surgut": {
+        "name": "Сургут (ХМАО — Югра)",
+        "name_ru": "Сургут (ХМАО — Югра)",
+        "code_trudvsem": "8600000000000",
+        "code_hh": 0,
+        "center_lat": 61.254,
+        "center_lon": 73.396,
+        "zoom_start": 11,
+        "cities": ["Сургут"],
+        "osm_place": "Сургут, Ханты-Мансийский автономный округ — Югра, Россия",
+    },
 }
 
 DEFAULT_REGION = "belgorod"
@@ -89,9 +115,8 @@ USER_AGENT_HH = f"{APP_NAME}/{APP_VERSION} ({CONTACT_EMAIL})"
 
 # Overpass API endpoints (fallback chain)
 OVERPASS_ENDPOINTS = [
+    "https://ovp.dresel.systems/api-as",
     "https://overpass-api.de/api",
-    "https://overpass.kumi.systems/api",
-    "https://overpass.openstreetmap.ru/api",
     "https://overpass.private.coffee/api",
 ]
 
@@ -113,3 +138,4 @@ MATCHING_MAX_DISTANCE_INDUSTRY_KM = 0.5
 # Logging
 LOG_LEVEL = "INFO"
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+

@@ -5,88 +5,61 @@ import pandas as pd
 from typing import Optional
 
 
+_LEGAL_FORMS = (
+    r"пао|оао|зао|ао|ооо|ип|нко|ано|мбоу|мбдоу|мадоу|моу|гбоу|гбуз|огбуз|"
+    r"бу|ау|мбу|мау|гбу|муп|гуп|пмуп|фгуп|фгбу|фгбоу|гау|мкоу|гкоу"
+)
+_LEGAL_RE = re.compile(rf"(?<![А-Яа-яЁёA-Za-z])({_LEGAL_FORMS})(?![А-Яа-яЁёA-Za-z])", re.IGNORECASE)
+
+
 def extract_employer_base_name(employer_name: str) -> str:
-    """
-    Extract base organization name by removing legal forms and extra text.
-
-    Args:
-        employer_name: Raw employer name
-
-    Returns:
-        Cleaned base name
-    """
     if not employer_name or pd.isna(employer_name):
         return ""
-
     name = str(employer_name)
-
-    # Remove legal forms
-    patterns = [
-        (r'ООО\s*"?([^"]+)"?', r"\1"),
-        (r'АО\s*"?([^"]+)"?', r"\1"),
-        (r'ПАО\s*"?([^"]+)"?', r"\1"),
-        (r"ИП\s*", ""),
-        (r'МБОУ\s*"?([^"]+)"?', r"\1"),
-        (r'МБДОУ\s*"?([^"]+)"?', r"\1"),
-        (r'ОГБУЗ\s*"?([^"]+)"?', r"\1"),
-    ]
-
-    for pattern, repl in patterns:
-        name = re.sub(pattern, repl, name)
-
-    return name.strip('"').strip()
-
+    name = name.replace("«", " ").replace("»", " ").replace('"', " ").replace("'", " ")
+    name = _LEGAL_RE.sub(" ", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip(" ,.-")
 
 def extract_city_from_address(address: str) -> Optional[str]:
-    """
-    Extract city name from address string.
-
-    Args:
-        address: Full address string
-
-    Returns:
-        City name or None
-    """
-    if pd.isna(address):
+    if address is None or pd.isna(address):
         return None
 
     address_str = str(address)
 
     cities = [
-        "Белгород",
-        "Старый Оскол",
-        "Губкин",
-        "Шебекино",
-        "Алексеевка",
-        "Валуйки",
-        "Новый Оскол",
-        "Строитель",
-        "Бирюч",
-        "Грайворон",
-        "Короча",
-        "Ракитное",
-        "Чернянка",
+        # ХМАО
+        "Ханты-Мансийск", "Сургут", "Нижневартовск", "Нефтеюганск", "Когалым",
+        "Урай", "Мегион", "Югорск", "Радужный", "Лангепас", "Пыть-Ях",
+        "Нягань", "Покачи", "Белоярский", "Советский", "Югорск",
+        # Белгородская область
+        "Белгород", "Старый Оскол", "Губкин", "Шебекино", "Алексеевка",
+        "Валуйки", "Новый Оскол", "Строитель", "Бирюч", "Грайворон",
+        "Короча", "Ракитное", "Чернянка",
     ]
+    cities = sorted(set(cities), key=len, reverse=True)
 
-    # Direct match
+    # Совпадение со списком: только как отдельное слово
     for city in cities:
-        if re.search(r"\b" + re.escape(city) + r"\b", address_str, re.IGNORECASE):
+        pattern = r"(?<![А-Яа-яЁё-])" + re.escape(city) + r"(?![А-Яа-яЁё-])"
+        if re.search(pattern, address_str, re.IGNORECASE):
             return city
 
-    # Pattern match: "г. Белгород"
+    # Запасной шаблон: "г. Название", "пгт Название", "п. Название" и т.п.
     match = re.search(
-        r"г\.?\s*([А-Яа-яЁё][А-Яа-яЁё\s-]+?)(?:,|$| улица| проспект| переулок)",
+        r"(?<![А-Яа-яЁё])(?:г|пгт|п|с|д)\.?\s+([А-ЯЁ][А-Яа-яЁё-]+(?:\s[А-ЯЁ][А-Яа-яЁё-]+)?)"
+        r"(?=,|$|\s+(?:ул|улица|проспект|пр|пер|переулок|мкр))",
         address_str,
     )
     if match:
         city = match.group(1).strip()
-        for c in cities:
-            if c.lower() == city.lower():
-                return c
+        low = city.lower()
         if (
-            2 < len(city) < 20
-            and "область" not in city.lower()
-            and "район" not in city.lower()
+            2 < len(city) < 25
+            and "округ" not in low
+            and "област" not in low
+            and "район" not in low
+            and "югра" not in low
         ):
             return city
 
